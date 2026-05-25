@@ -92,12 +92,27 @@ export default function NotificationsScreen({ onBack, onMoviePress, onTvPress }:
       const pickedMovies = pick(movies, 3);
       const pickedTV = pick(tv, 3);
 
+      const PREDEFINED_MESSAGES = [
+        "🍿 Grab your popcorn! '{title}' is trending right now!",
+        "Don't know what to watch? Check out '{title}'!",
+        "New recommendation for you: '{title}' is highly rated!",
+        "Unwind with '{title}', currently trending!",
+        "🎬 Movie night idea: How about '{title}'?",
+        "📺 Your next binge-watch: '{title}'!",
+        "We thought you might like '{title}'. Start watching now!"
+      ];
+
+      const getRandomMessage = (title: string) => {
+        const template = PREDEFINED_MESSAGES[Math.floor(Math.random() * PREDEFINED_MESSAGES.length)];
+        return template.replace('{title}', title);
+      };
+
       const recNotifs: Notification[] = [
         ...pickedMovies.map((m: TMDBMovie) => ({
           id: `rec_movie_${m.id}`,
           type: 'recommendation' as NotifType,
-          title: '🎬 Recommended For You',
-          description: `${m.title} is trending and highly rated (${m.vote_average?.toFixed(1)}★). Don't miss it!`,
+          title: 'Showfim Recommendations 🍿',
+          description: getRandomMessage(m.title),
           posterUrl: getPosterUrl(m.poster_path),
           timestamp: new Date(Date.now() - Math.random() * 3 * 86400000),
           actionId: m.id,
@@ -106,8 +121,8 @@ export default function NotificationsScreen({ onBack, onMoviePress, onTvPress }:
         ...pickedTV.map((t: TMDBTVShow) => ({
           id: `rec_tv_${t.id}`,
           type: 'recommendation' as NotifType,
-          title: '📺 Trending TV Show',
-          description: `${t.name} is trending this week (${t.vote_average?.toFixed(1)}★). Start watching now!`,
+          title: 'Showfim Recommendations 🍿',
+          description: getRandomMessage(t.name),
           posterUrl: getPosterUrl(t.poster_path),
           timestamp: new Date(Date.now() - Math.random() * 7 * 86400000),
           actionId: t.id,

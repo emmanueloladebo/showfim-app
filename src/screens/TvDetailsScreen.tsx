@@ -428,7 +428,11 @@ export default function TvDetailsScreen({ tvId, onBack, onActorPress }: TvDetail
       <StatusBar style="light" />
 
       {/* Loading Modal */}
-      <StreamLoadingModal visible={isWaitingForStream} message="Finding episode streams..." />
+      <StreamLoadingModal 
+        visible={isWaitingForStream} 
+        message="Finding episode streams..." 
+        onCancel={() => setIsWaitingForStream(false)}
+      />
 
       {/* Fixed Header */}
       {!showPlayer && (

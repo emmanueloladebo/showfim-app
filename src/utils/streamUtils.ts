@@ -38,7 +38,7 @@ export interface StreamData {
 }
 
 // Base URL for the new Azure Proxy API
-export const MOVIEBOX_API_BASE = 'https://showfim-api-cnetghdfc6e5f4df.southindia-01.azurewebsites.net';
+export const MOVIEBOX_API_BASE = 'https://showfim-api-1.onrender.com';
 
 // API Key for Azure Showfim API
 export const SHOWFIM_AZURE_API_KEY = process.env.EXPO_PUBLIC_SHOWFIM_AZURE_API_KEY || '';
@@ -206,40 +206,66 @@ export async function getPlaybackProgress(contentId: string): Promise<PlaybackPr
     }
 }
 
-/**
- * Save playback progress for resume functionality
- */
-export async function savePlaybackProgress(contentId: string, time: number, duration: number): Promise<void> {
-    try {
-        const stored = await AsyncStorage.getItem(PROGRESS_STORAGE_KEY);
-        const progress: ProgressStorage = stored ? JSON.parse(stored) : {};
-
-        progress[contentId] = {
-            time,
-            duration,
-            updatedAt: Date.now(),
-        };
-
-        await AsyncStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress));
-    } catch (error) {
-        console.error('Error saving playback progress:', error);
+export async function savePlaybackProgress(contentId: string, time: number, duration: number, title?: string, posterUrl?: string): Promise<void> {
+  try {
+    const existingStr = await AsyncStorage.getItem(PROGRESS_STORAGE_KEY);
+    const progress: Record<string, PlaybackProgress> = existingStr ? JSON.parse(existingStr) : {};
+    
+    // Only save if duration is valid and we've watched past 5 seconds
+    if (duration > 0 && time > 5) {
+      progress[contentId] = {
+        time,
+        duration,
+        updatedAt: Date.now(),
+        ...(title ? { title } : {}),
+        ...(posterUrl ? { posterUrl } : {}),
+      };
+      await AsyncStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress));
     }
+  } catch (error) {
+    console.error('Error saving playback progress:', error);
+  }
+}
+
+export async function getAllPlaybackProgress(): Promise<Array<{ contentId: string } & PlaybackProgress>> {
+  try {
+    const existingStr = await AsyncStorage.getItem(PROGRESS_STORAGE_KEY);
+    const progress: Record<string, PlaybackProgress> = existingStr ? JSON.parse(existingStr) : {};
+    
+    return Object.entries(progress)
+      .map(([contentId, data]) => ({ contentId, ...data }))
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  } catch (error) {
+    console.error('Error getting all playback progress:', error);
+    return [];
+  }
 }
 
 /**
  * Clear playback progress for a content item
  */
 export async function clearPlaybackProgress(contentId: string): Promise<void> {
-    try {
-        const stored = await AsyncStorage.getItem(PROGRESS_STORAGE_KEY);
-        if (!stored) return;
-
-        const progress: ProgressStorage = JSON.parse(stored);
-        delete progress[contentId];
-        await AsyncStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress));
-    } catch (error) {
-        console.error('Error clearing playback progress:', error);
+  try {
+    const existingStr = await AsyncStorage.getItem(PROGRESS_STORAGE_KEY);
+    if (!existingStr) return;
+    
+    const progress: Record<string, PlaybackProgress> = JSON.parse(existingStr);
+    if (progress[contentId]) {
+      delete progress[contentId];
+      await AsyncStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress));
     }
+  } catch (error) {
+    console.error('Error clearing playback progress:', error);
+  }
+}
+
+export async function clearAllPlaybackProgress(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(PROGRESS_STORAGE_KEY);
+    await AsyncStorage.removeItem('showfim_continue_watching');
+  } catch (error) {
+    console.error('Error clearing all playback progress:', error);
+  }
 }
 
 /**

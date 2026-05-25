@@ -28,7 +28,7 @@ interface ProfileData {
 
 interface ProfileScreenProps {
   onWatchlistPress?: () => void;
-  onDownloadsPress?: () => void;
+  onWatchHistoryPress?: () => void;
   onSettingsPress?: () => void;
   onAccountDetailsPress?: () => void;
   onEarnPointsPress?: () => void;
@@ -39,14 +39,13 @@ interface ProfileScreenProps {
   onSignUpPress?: () => void;
 }
 
-export default function ProfileScreen({ onWatchlistPress, onDownloadsPress, onSettingsPress, onAccountDetailsPress, onEarnPointsPress, onRedeemPoints, onPremiumPress, onHelpSupportPress, onSignInPress, onSignUpPress }: ProfileScreenProps) {
+export default function ProfileScreen({ onWatchlistPress, onWatchHistoryPress, onSettingsPress, onAccountDetailsPress, onEarnPointsPress, onRedeemPoints, onPremiumPress, onHelpSupportPress, onSignInPress, onSignUpPress }: ProfileScreenProps) {
   const { user, loading: authLoading } = useAuth();
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(true);
 
   // Get real counts
   const { watchlist } = useWatchlist();
-  const { downloads } = useDownloads();
 
   const fetchProfile = async () => {
     if (!user) {
@@ -323,14 +322,14 @@ export default function ProfileScreen({ onWatchlistPress, onDownloadsPress, onSe
             <TouchableOpacity
               style={styles.linkCard}
               activeOpacity={0.7}
-              onPress={onDownloadsPress}
+              onPress={onWatchHistoryPress}
             >
               <View style={styles.linkIconBg}>
-                <MaterialIcons name="download" size={24} color="#93c5fd" />
+                <MaterialIcons name="history" size={24} color="#93c5fd" />
               </View>
               <View>
-                <Text style={styles.linkTitle}>My Downloads</Text>
-                <Text style={styles.linkSubtitle}>{downloads.length} download{downloads.length !== 1 ? 's' : ''}</Text>
+                <Text style={styles.linkTitle}>Watch History</Text>
+                <Text style={styles.linkSubtitle}>Recently watched</Text>
               </View>
             </TouchableOpacity>
 

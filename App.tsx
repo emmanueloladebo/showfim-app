@@ -15,6 +15,7 @@ import NotificationsScreen from './src/screens/NotificationsScreen';
 import ActorDetailScreen from './src/screens/ActorDetailScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import WatchlistScreen from './src/screens/WatchlistScreen';
+import WatchHistoryScreen from './src/screens/WatchHistoryScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import AccountDetailsScreen from './src/screens/AccountDetailsScreen';
 import EarnPointsScreen from './src/screens/EarnPointsScreen';
@@ -29,6 +30,8 @@ import ShowfimPlayer from './src/components/player/ShowfimPlayer';
 import { DownloadItem } from './src/services/DownloadManager';
 import { BottomNavigation } from './src/components/BottomNavigation';
 import { Caption } from './src/utils/streamUtils';
+import * as Notifications from 'expo-notifications';
+import { registerForPushNotificationsAsync, scheduleRecommendationNotifications } from './src/services/NotificationService';
 import {
   useFonts,
   Manrope_400Regular,
@@ -50,6 +53,7 @@ function MainLayout() {
   const [selectedCustomMovieId, setSelectedCustomMovieId] = useState<number | null>(null);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showWatchlist, setShowWatchlist] = useState(false);
+  const [showWatchHistory, setShowWatchHistory] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showAccountDetails, setShowAccountDetails] = useState(false);
   const [showEarnPoints, setShowEarnPoints] = useState(false);
@@ -82,11 +86,48 @@ function MainLayout() {
       if (selectedMovieId) { setSelectedMovieId(null); return true; }
       if (selectedTvId) { setSelectedTvId(null); return true; }
       if (selectedActor) { setSelectedActor(null); return true; }
+      if (seeAllSection) { setSeeAllSection(null); return true; }
+      if (showWatchlist) { setShowWatchlist(false); return true; }
+      if (showWatchHistory) { setShowWatchHistory(false); return true; }
       return false;
     };
     const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => subscription.remove();
   }, [selectedCustomMovieId, selectedMovieId, selectedTvId, selectedActor]);
+
+  // Push Notifications Setup
+  useEffect(() => {
+    let notificationListener: Notifications.Subscription;
+    let responseListener: Notifications.Subscription;
+
+    registerForPushNotificationsAsync().then(granted => {
+      if (granted) {
+        scheduleRecommendationNotifications();
+      }
+    });
+
+    notificationListener = Notifications.addNotificationReceivedListener(notification => {
+      setUnreadNotifCount(prev => prev + 1);
+    });
+
+    responseListener = Notifications.addNotificationResponseReceivedListener(response => {
+      const data = response.notification.request.content.data;
+      if (data?.actionId) {
+        if (data.actionKind === 'movie') {
+          setSelectedMovieId(Number(data.actionId));
+        } else if (data.actionKind === 'tv') {
+          setSelectedTvId(Number(data.actionId));
+        }
+      } else {
+        setShowNotifications(true);
+      }
+    });
+
+    return () => {
+      if (notificationListener) notificationListener.remove();
+      if (responseListener) responseListener.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (fontsLoaded) {
@@ -167,6 +208,17 @@ function MainLayout() {
           setShowWatchlist(false);
           setSelectedTvId(tvId);
         }}
+      />
+    );
+  }
+
+  if (showWatchHistory) {
+    return (
+      <WatchHistoryScreen
+        onBack={() => setShowWatchHistory(false)}
+        onMoviePress={(id) => { setShowWatchHistory(false); setSelectedMovieId(id); }}
+        onTvPress={(id) => { setShowWatchHistory(false); setSelectedTvId(id); }}
+        onCustomContentPress={(id) => { setShowWatchHistory(false); setSelectedCustomMovieId(id); }}
       />
     );
   }
@@ -352,7 +404,7 @@ function MainLayout() {
       {activeTab === 'profile' && (
         <ProfileScreen
           onWatchlistPress={() => setShowWatchlist(true)}
-          onDownloadsPress={() => setActiveTab('downloads')}
+          onWatchHistoryPress={() => setShowWatchHistory(true)}
           onSettingsPress={() => setShowSettings(true)}
           onAccountDetailsPress={() => setShowAccountDetails(true)}
           onEarnPointsPress={() => setShowEarnPoints(true)}

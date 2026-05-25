@@ -183,7 +183,11 @@ export default function MovieDetailsScreen({ movieId, onBack, onActorPress, onMo
       <StatusBar style="light" />
 
       {/* Loading Modal */}
-      <StreamLoadingModal visible={isWaitingForStream} message="Finding best streams..." />
+      <StreamLoadingModal 
+        visible={isWaitingForStream} 
+        message="Finding best streams..." 
+        onCancel={() => setIsWaitingForStream(false)}
+      />
 
       {/* Standard Header (Hidden when playing trailer or player) */}
       {!isPlayingTrailer && !showPlayer && (

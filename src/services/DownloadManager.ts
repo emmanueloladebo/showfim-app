@@ -42,6 +42,8 @@ class DownloadManager {
         AppState.addEventListener('change', this.handleAppStateChange);
     }
 
+    private autoPausedIds: string[] = [];
+
     private handleAppStateChange = (nextAppState: AppStateStatus) => {
         if (
             this.appState.match(/active/) &&
@@ -49,19 +51,38 @@ class DownloadManager {
         ) {
             console.log('App going to background, pausing active downloads');
             this.pauseAllActiveDownloads();
+        } else if (
+            this.appState.match(/inactive|background/) &&
+            nextAppState === 'active'
+        ) {
+            console.log('App returning to foreground, resuming auto-paused downloads');
+            this.resumeAutoPausedDownloads();
         }
         this.appState = nextAppState;
     };
 
     private async pauseAllActiveDownloads() {
         const activeIds = Object.keys(this.downloadResumables);
+        this.autoPausedIds = [];
         for (const id of activeIds) {
             try {
+                this.autoPausedIds.push(id);
                 await this.pauseDownload(id);
             } catch (err) {
                 console.warn(`Failed to pause download ${id} on background:`, err);
             }
         }
+    }
+
+    private async resumeAutoPausedDownloads() {
+        for (const id of this.autoPausedIds) {
+            try {
+                await this.resumeDownload(id);
+            } catch (err) {
+                console.warn(`Failed to auto-resume download ${id}:`, err);
+            }
+        }
+        this.autoPausedIds = [];
     }
 
     private async init() {

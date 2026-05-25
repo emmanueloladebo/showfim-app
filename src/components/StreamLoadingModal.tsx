@@ -1,18 +1,30 @@
 import React from 'react';
-import { View, Text, StyleSheet, Modal, Animated, Easing } from 'react-native';
+import { View, Text, StyleSheet, Modal, Animated, Easing, TouchableOpacity } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { MaterialIcons } from '@expo/vector-icons';
+
+const FUN_PHRASES = [
+  "Matching up the pixels for you, grab a coffee! ☕",
+  "Popcorn is popping... 🍿",
+  "Warming up the projector... 🎥",
+  "Finding the crispiest stream available... ✨",
+  "Rolling out the red carpet... 🎬",
+  "Dimming the lights... 🌙"
+];
 
 interface StreamLoadingModalProps {
   visible: boolean;
   message?: string;
+  onCancel?: () => void;
 }
 
-export default function StreamLoadingModal({ visible, message = "Fetching stream..." }: StreamLoadingModalProps) {
+export default function StreamLoadingModal({ visible, message = "Fetching stream...", onCancel }: StreamLoadingModalProps) {
   const spinValue = React.useRef(new Animated.Value(0)).current;
+  const [funPhrase, setFunPhrase] = React.useState(FUN_PHRASES[0]);
 
   React.useEffect(() => {
     if (visible) {
+      setFunPhrase(FUN_PHRASES[Math.floor(Math.random() * FUN_PHRASES.length)]);
       Animated.loop(
         Animated.timing(spinValue, {
           toValue: 1,
@@ -37,17 +49,23 @@ export default function StreamLoadingModal({ visible, message = "Fetching stream
       transparent
       animationType="fade"
       statusBarTranslucent
+      onRequestClose={onCancel}
     >
       <View style={styles.container}>
         <BlurView intensity={80} tint="dark" style={StyleSheet.absoluteFill} />
         
         <View style={styles.content}>
           <Animated.View style={{ transform: [{ rotate: spin }] }}>
-            <MaterialIcons name="settings" size={48} color="#9727e7" />
+            <MaterialIcons name="local-movies" size={56} color="#9727e7" />
           </Animated.View>
           
-          <Text style={styles.text}>{message}</Text>
-          <Text style={styles.subtext}>Please wait while we connect to servers</Text>
+          <Text style={styles.text}>{funPhrase}</Text>
+          
+          {onCancel && (
+            <TouchableOpacity style={styles.cancelButton} onPress={onCancel}>
+              <Text style={styles.cancelText}>Cancel</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
     </Modal>
@@ -78,15 +96,23 @@ const styles = StyleSheet.create({
   },
   text: {
     color: 'white',
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: 'bold',
     marginTop: 24,
     textAlign: 'center',
+    lineHeight: 24,
   },
-  subtext: {
-    color: '#9ca3af',
-    fontSize: 13,
-    marginTop: 8,
-    textAlign: 'center',
+  cancelButton: {
+    marginTop: 24,
+    paddingVertical: 8,
+    paddingHorizontal: 24,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#ef4444',
+  },
+  cancelText: {
+    color: '#ef4444',
+    fontSize: 14,
+    fontWeight: 'bold',
   },
 });

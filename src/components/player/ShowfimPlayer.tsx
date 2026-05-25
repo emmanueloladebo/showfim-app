@@ -116,6 +116,69 @@ export default function ShowfimPlayer({
   const activeVideoRef = activeVideo === 'A' ? videoA : videoB;
   const inactiveVideoRef = activeVideo === 'A' ? videoB : videoA;
 
+  // Preroll State
+  const [showPreroll, setShowPreroll] = useState(true);
+  const iconScale = useRef(new Animated.Value(0)).current;
+  const iconRotateY = useRef(new Animated.Value(0)).current;
+  const textTranslateY = useRef(new Animated.Value(20)).current;
+  const textOpacity = useRef(new Animated.Value(0)).current;
+  const containerOpacity = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    Animated.sequence([
+      // Step 1: Icon pops and flips
+      Animated.parallel([
+        Animated.spring(iconScale, {
+          toValue: 1,
+          friction: 5,
+          tension: 60,
+          useNativeDriver: true,
+        }),
+        Animated.timing(iconRotateY, {
+          toValue: 1,
+          duration: 800,
+          useNativeDriver: true,
+        }),
+      ]),
+      // Step 2: Text slides down and fades in
+      Animated.parallel([
+        Animated.spring(textTranslateY, {
+          toValue: 0,
+          friction: 6,
+          tension: 40,
+          useNativeDriver: true,
+        }),
+        Animated.timing(textOpacity, {
+          toValue: 1,
+          duration: 400,
+          useNativeDriver: true,
+        }),
+      ]),
+      // Hold
+      Animated.delay(1000),
+      // Step 3: Zoom into camera and fade out
+      Animated.parallel([
+        Animated.timing(iconScale, {
+          toValue: 8, // huge dramatic zoom effect
+          duration: 600,
+          useNativeDriver: true,
+        }),
+        Animated.timing(containerOpacity, {
+          toValue: 0,
+          duration: 600,
+          useNativeDriver: true,
+        }),
+      ])
+    ]).start(() => {
+      setShowPreroll(false);
+    });
+  }, [iconScale, iconRotateY, textTranslateY, textOpacity, containerOpacity]);
+
+  const spinY = iconRotateY.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['-180deg', '0deg'],
+  });
+
   // Next episode auto-play state
   const [showNextEpisodeOverlay, setShowNextEpisodeOverlay] = useState(false);
   const [nextEpisodeCountdown, setNextEpisodeCountdown] = useState(10);
@@ -269,7 +332,7 @@ export default function ShowfimPlayer({
   useEffect(() => {
     const saveInterval = setInterval(() => {
       if (currentTime > 0 && duration > 0) {
-        savePlaybackProgress(contentId, currentTime, duration);
+        savePlaybackProgress(contentId, currentTime, duration, title, poster);
         syncProgress(currentTime); // Tracks minutes watched / awards XP
       }
     }, 10000); // Save every 10 seconds
@@ -594,7 +657,7 @@ export default function ShowfimPlayer({
   const handleClose = () => {
     // Save progress before closing
     if (currentTime > 0 && duration > 0) {
-      savePlaybackProgress(contentId, currentTime, duration);
+      savePlaybackProgress(contentId, currentTime, duration, title, poster);
       syncProgress(currentTime, true); // Force a final sync update
     }
     onClose?.();
@@ -640,7 +703,7 @@ export default function ShowfimPlayer({
             }}
             style={[styles.video, activeVideo === 'B' && styles.hiddenVideo]}
             resizeMode={ResizeMode.CONTAIN}
-            shouldPlay={autoPlay && activeVideo === 'A'}
+            shouldPlay={!showPreroll && autoPlay && activeVideo === 'A'}
             volume={volume}
             progressUpdateIntervalMillis={500}
             onPlaybackStatusUpdate={activeVideo === 'A' ? handlePlaybackStatusUpdate : undefined}
@@ -661,7 +724,7 @@ export default function ShowfimPlayer({
             }}
             style={[styles.video, activeVideo === 'A' && styles.hiddenVideo]}
             resizeMode={ResizeMode.CONTAIN}
-            shouldPlay={autoPlay && activeVideo === 'B'}
+            shouldPlay={!showPreroll && autoPlay && activeVideo === 'B'}
             volume={volume}
             progressUpdateIntervalMillis={500}
             onPlaybackStatusUpdate={activeVideo === 'B' ? handlePlaybackStatusUpdate : undefined}
@@ -760,6 +823,34 @@ export default function ShowfimPlayer({
         <View style={styles.logoContainer}>
           <Text style={styles.logoText}>SHOWFIM</Text>
         </View>
+
+        {/* Preroll Overlay */}
+        {showPreroll && (
+          <Animated.View style={[styles.prerollContainer, { opacity: containerOpacity }]}>
+            <View style={{ alignItems: 'center', justifyContent: 'center' }}>
+              <Animated.View style={{ 
+                transform: [
+                  { scale: iconScale },
+                  { rotateY: spinY }
+                ],
+                shadowColor: '#9727e7',
+                shadowOffset: { width: 0, height: 0 },
+                shadowOpacity: 0.8,
+                shadowRadius: 20,
+                elevation: 10,
+              }}>
+                <MaterialIcons name="local-movies" size={120} color="#9727e7" />
+              </Animated.View>
+              
+              <Animated.Text style={[styles.prerollText, { 
+                opacity: textOpacity,
+                transform: [{ translateY: textTranslateY }]
+              }]}>
+                SHOWFIM
+              </Animated.Text>
+            </View>
+          </Animated.View>
+        )}
 
         {/* Controls Overlay */}
         {showControls && !error && (
@@ -1316,6 +1407,24 @@ const styles = StyleSheet.create({
     color: 'white',
     fontSize: 16,
     fontWeight: '500',
+  },
+  modalOptionText: {
+    color: 'white',
+    fontSize: 16,
+  },
+  prerollContainer: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'black',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 1000,
+  },
+  prerollText: {
+    color: '#9727e7',
+    fontSize: 48,
+    fontWeight: '900',
+    letterSpacing: 4,
+    marginTop: 16,
   },
   nextEpisodeSmallButton: {
     position: 'absolute',
