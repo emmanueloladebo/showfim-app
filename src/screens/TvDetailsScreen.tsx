@@ -10,6 +10,7 @@ import { TMDBTVDetails, TMDBCredits, TMDBSeasonDetails, TMDBEpisode, TMDBCastMem
 import { useTVShowStreams } from '../hooks/useTVShowStreams';
 import { processDownloads } from '../utils/streamUtils';
 import ShowfimPlayer from '../components/player/ShowfimPlayer';
+import WebEmbedPlayer from '../components/player/WebEmbedPlayer';
 import DownloadModal from '../components/DownloadModal';
 import StreamLoadingModal from '../components/StreamLoadingModal';
 import { useWatchlist } from '../hooks/useWatchlist';
@@ -36,6 +37,8 @@ export default function TvDetailsScreen({ tvId, onBack, onActorPress }: TvDetail
 
   // Streaming state
   const [showPlayer, setShowPlayer] = useState(false);
+  const [showWebPlayer, setShowWebPlayer] = useState(false);
+  const [activeEmbedUrl, setActiveEmbedUrl] = useState<string | null>(null);
   const [showDownloadModal, setShowDownloadModal] = useState(false);
   const [showDownloadAllModal, setShowDownloadAllModal] = useState(false);
   const [batchDownloading, setBatchDownloading] = useState(false);
@@ -54,7 +57,7 @@ export default function TvDetailsScreen({ tvId, onBack, onActorPress }: TvDetail
     playingEpisode?.season || 1,
     playingEpisode?.episode || 1
   );
-  const processedSources = streams ? processDownloads(streams.downloads) : [];
+  const processedSources = streams ? processDownloads(streams.streams) : [];
   const subtitles = streams?.captions || [];
 
   // Watchlist
@@ -132,13 +135,14 @@ export default function TvDetailsScreen({ tvId, onBack, onActorPress }: TvDetail
   // Watch stream effect (must be before any early returns)
   useEffect(() => {
     if (isWaitingForStream && !streamsLoading && playingEpisode) {
-      if (streams?.downloads && streams.downloads.length > 0) {
+      if (streams?.streams && streams.streams.length > 0) {
         setIsWaitingForStream(false);
         setShowPlayer(true);
-      } else if (hasFetched) {
+      } else {
+        // ALWAYS fallback to EmbedMaster if no direct streams found
         setIsWaitingForStream(false);
-        setPlayingEpisode(null);
-        Alert.alert('No Sources', 'Sorry, no stream sources found for this episode yet.');
+        setActiveEmbedUrl(`https://embedmaster.link/tffgag8ukq3h3rcu/tv/${tvId}/${playingEpisode.season}/${playingEpisode.episode}`);
+        setShowWebPlayer(true);
       }
     }
   }, [isWaitingForStream, streamsLoading, hasFetched, streams, playingEpisode]);
@@ -176,9 +180,16 @@ export default function TvDetailsScreen({ tvId, onBack, onActorPress }: TvDetail
   // Handle episode play
   const handlePlayEpisode = (episode: TMDBEpisode) => {
     // If playing same episode and data ready
-    if (playingEpisode?.season === selectedSeason && playingEpisode?.episode === episode.episode_number && streams?.downloads?.length && streams.downloads.length > 0) {
-      setShowPlayer(true);
-      return;
+    if (playingEpisode?.season === selectedSeason && playingEpisode?.episode === episode.episode_number) {
+      if (streams?.streams && streams.streams.length > 0) {
+        setShowPlayer(true);
+        return;
+      } else {
+        // Fallback to EmbedMaster immediately
+        setActiveEmbedUrl(`https://embedmaster.link/tffgag8ukq3h3rcu/tv/${tvId}/${selectedSeason}/${episode.episode_number}`);
+        setShowWebPlayer(true);
+        return;
+      }
     }
 
     setPlayingEpisode({ season: selectedSeason, episode: episode.episode_number });
@@ -775,6 +786,18 @@ export default function TvDetailsScreen({ tvId, onBack, onActorPress }: TvDetail
             }}
           />
         </View>
+      )}
+
+      {/* Web Embed Player Modal */}
+      {showWebPlayer && activeEmbedUrl && (
+        <WebEmbedPlayer
+          url={activeEmbedUrl}
+          title={`${tvShow?.name} - S${playingEpisode?.season} E${playingEpisode?.episode}`}
+          onClose={() => {
+            setShowWebPlayer(false);
+            setActiveEmbedUrl(null);
+          }}
+        />
       )}
 
       {/* Download All Modal - With resolution selection */}

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "269211945257",
+    "project_id": "showfim-movies-app",
+    "storage_bucket": "showfim-movies-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:269211945257:android:71776c04783889f2b8cf38",
+        "android_client_info": {
+          "package_name": "com.showfim"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAK3bC_rtUZJEUKQb3jkKxh8iogz5S_5r0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
+import AnalyticsService from '../services/AnalyticsService';
 
 const WATCHLIST_KEY = 'showfim_watchlist_guest_v1';
 
@@ -148,6 +149,12 @@ export function useWatchlist() {
         } else {
             await addToLocal(newItem);
         }
+
+        AnalyticsService.logEvent('add_to_watchlist', {
+            content_id: item.id,
+            title: item.title,
+            media_type: item.type
+        });
     }, [userId]);
 
     const removeFromWatchlist = useCallback(async (id: number, type: 'movie' | 'tv') => {
@@ -170,6 +177,11 @@ export function useWatchlist() {
             await AsyncStorage.setItem(WATCHLIST_KEY, JSON.stringify(updated));
             setWatchlist(updated);
         }
+
+        AnalyticsService.logEvent('remove_from_watchlist', {
+            content_id: id,
+            media_type: type
+        });
     }, [userId]);
 
     const isInWatchlist = useCallback((id: number, type: 'movie' | 'tv') => {

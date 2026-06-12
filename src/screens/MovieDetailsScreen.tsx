@@ -10,6 +10,7 @@ import { TMDBMovieDetails, TMDBCredits, TMDBMovie, TMDBCastMember, TMDBVideo } f
 import { useMovieStreams } from '../hooks/useMovieStreams';
 import { processDownloads } from '../utils/streamUtils';
 import ShowfimPlayer from '../components/player/ShowfimPlayer';
+import WebEmbedPlayer from '../components/player/WebEmbedPlayer';
 import DownloadModal from '../components/DownloadModal';
 import StreamLoadingModal from '../components/StreamLoadingModal';
 import { useWatchlist } from '../hooks/useWatchlist';
@@ -27,6 +28,8 @@ export default function MovieDetailsScreen({ movieId, onBack, onActorPress, onMo
   const [isPlayingTrailer, setIsPlayingTrailer] = useState(false);
   const [showDownloadSheet, setShowDownloadSheet] = useState(false);
   const [showPlayer, setShowPlayer] = useState(false);
+  const [showWebPlayer, setShowWebPlayer] = useState(false);
+  const [activeEmbedUrl, setActiveEmbedUrl] = useState<string | null>(null);
   const [selectedResolution, setSelectedResolution] = useState('1080p');
 
   // TMDB Data State
@@ -41,7 +44,7 @@ export default function MovieDetailsScreen({ movieId, onBack, onActorPress, onMo
   const { streams, loading: streamsLoading, hasFetched } = useMovieStreams(movieId || 0);
 
   // Process streams for player and download
-  const processedSources = streams ? processDownloads(streams.downloads, movie?.title) : [];
+  const processedSources = streams ? processDownloads(streams.streams, movie?.title) : [];
   const subtitles = streams?.captions || [];
 
   // Watchlist
@@ -134,15 +137,16 @@ export default function MovieDetailsScreen({ movieId, onBack, onActorPress, onMo
     if (isWaitingForStream && !streamsLoading && hasFetched) {
       setIsWaitingForStream(false);
 
-      const sources = processDownloads(streams?.downloads || [], movie?.title);
+      const sources = processDownloads(streams?.streams || [], movie?.title);
       if (sources.length > 0) {
         setShowPlayer(true);
       } else {
-        // Fallback or error
-        Alert.alert('No Sources', 'Sorry, no stream sources found for this movie yet.');
+        // ALWAYS fallback to EmbedMaster if no direct streams found
+        setActiveEmbedUrl(`https://embedmaster.link/tffgag8ukq3h3rcu/movie/${movieId}`);
+        setShowWebPlayer(true);
       }
     }
-  }, [isWaitingForStream, streamsLoading, hasFetched, streams]);
+  }, [isWaitingForStream, streamsLoading, hasFetched, streams, movie?.title]);
 
   // Loading state
   if (loading || !movie) {
@@ -163,9 +167,14 @@ export default function MovieDetailsScreen({ movieId, onBack, onActorPress, onMo
 
   const handleWatchNow = () => {
     // If we have streams already, play
-    const sources = streams ? processDownloads(streams.downloads, movie?.title) : [];
+    const sources = streams ? processDownloads(streams.streams, movie?.title) : [];
     if (sources.length > 0) {
       setShowPlayer(true);
+      return;
+    } else {
+      // Fallback to EmbedMaster immediately
+      setActiveEmbedUrl(`https://embedmaster.link/tffgag8ukq3h3rcu/movie/${movieId}`);
+      setShowWebPlayer(true);
       return;
     }
 
@@ -421,6 +430,18 @@ export default function MovieDetailsScreen({ movieId, onBack, onActorPress, onMo
             onClose={() => setShowPlayer(false)}
           />
         </View>
+      )}
+
+      {/* Web Embed Player Modal */}
+      {showWebPlayer && activeEmbedUrl && (
+        <WebEmbedPlayer
+          url={activeEmbedUrl}
+          title={movie?.title || 'Movie'}
+          onClose={() => {
+            setShowWebPlayer(false);
+            setActiveEmbedUrl(null);
+          }}
+        />
       )}
 
     </View>

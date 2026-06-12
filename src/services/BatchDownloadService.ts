@@ -19,21 +19,15 @@ export async function fetchEpisodeStreams(
 
         const data = await response.json();
 
-        // Handle nested response structure
-        const downloadData = data.data?.downloadData?.data ||
-            data.downloadData?.data ||
-            data.data ||
-            data;
-
         const parsedStreams: StreamData = {
-            downloads: downloadData.downloads || [],
-            captions: downloadData.captions || [],
-            externalStreams: data.externalStreams || [],
-            hasResource: downloadData.hasResource ?? true,
+            streams: data.streams || [],
+            captions: data.captions || [],
+            embeds: data.embeds || [],
+            hasResource: Array.isArray(data.streams) ? data.streams.length > 0 : false,
         };
 
         // Process downloads to get direct download sources
-        const sources = processDownloads(parsedStreams.downloads);
+        const sources = processDownloads(parsedStreams.streams);
 
         return { sources };
     } catch (err) {

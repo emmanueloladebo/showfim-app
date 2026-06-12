@@ -14,7 +14,7 @@ import {
   Animated,
   Pressable
 } from 'react-native';
-import { Video, ResizeMode, AVPlaybackStatus, VideoFullscreenUpdate } from 'expo-av';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import { MaterialIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ScreenOrientation from 'expo-screen-orientation';
@@ -30,6 +30,7 @@ import {
   getAzureHeaders,
 } from '../../utils/streamUtils';
 import { useWatchHistory } from '../../hooks/useWatchHistory';
+import AnalyticsService from '../../services/AnalyticsService';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -68,8 +69,7 @@ export default function ShowfimPlayer({
   episodeInfo,
   onNextEpisode,
 }: ShowfimPlayerProps) {
-  const videoRef = useRef<Video>(null);
-  const preloadVideoRef = useRef<Video>(null);
+  // Removed old expo-av refs
   const [isPlaying, setIsPlaying] = useState(autoPlay);
   const [isLoading, setIsLoading] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
@@ -103,6 +103,15 @@ export default function ShowfimPlayer({
     durationSeconds: duration
   });
 
+  // Analytics logging
+  useEffect(() => {
+    AnalyticsService.logEvent('video_play', {
+      title,
+      content_id: contentId,
+      media_type: mediaType,
+    });
+  }, [title, contentId, mediaType]);
+
   // Seamless quality switching state (dual-video approach)
   const [activeVideo, setActiveVideo] = useState<'A' | 'B'>('A');
   const [sourceA, setSourceA] = useState<StreamSource | null>(sources[selectedQuality]);
@@ -110,11 +119,21 @@ export default function ShowfimPlayer({
   const [pendingQualityIndex, setPendingQualityIndex] = useState<number | null>(null);
   const [isSwapping, setIsSwapping] = useState(false);
 
-  const videoA = useRef<Video>(null);
-  const videoB = useRef<Video>(null);
+  const playerA = useVideoPlayer(sourceA?.url || null, player => {
+    player.loop = false;
+  });
+  const playerB = useVideoPlayer(sourceB?.url || null, player => {
+    player.loop = false;
+  });
 
-  const activeVideoRef = activeVideo === 'A' ? videoA : videoB;
-  const inactiveVideoRef = activeVideo === 'A' ? videoB : videoA;
+  const activePlayer = activeVideo === 'A' ? playerA : playerB;
+  const inactivePlayer = activeVideo === 'A' ? playerB : playerA;
+
+  // Sync volume
+  useEffect(() => {
+    playerA.volume = volume;
+    playerB.volume = volume;
+  }, [volume, playerA, playerB]);
 
   // Preroll State
   const [showPreroll, setShowPreroll] = useState(true);
@@ -320,9 +339,7 @@ export default function ShowfimPlayer({
       if (savedProgress && savedProgress.time > 10) {
         // Resume from saved position (minus 5 seconds for context)
         const resumeTime = Math.max(0, savedProgress.time - 5);
-        if (activeVideoRef.current) {
-          await activeVideoRef.current.setPositionAsync(resumeTime * 1000);
-        }
+        activePlayer.currentTime = resumeTime;
       }
     };
     loadProgress();
@@ -357,32 +374,66 @@ export default function ShowfimPlayer({
     };
   }, [isFullscreen]);
 
-  const handlePlaybackStatusUpdate = (status: AVPlaybackStatus) => {
-    if (!status.isLoaded) {
-      if (status.error) {
-        setError(`Playback error: ${status.error}`);
+  useEffect(() => {
+    const handleStatus = (status: any, err?: any) => {
+      if (status === 'error') {
+        setError(`Playback error: ${err?.message || 'Unknown error'}`);
+        setIsLoading(false);
+      } else if (status === 'loading') {
+        setIsLoading(true);
+      } else if (status === 'readyToPlay') {
         setIsLoading(false);
       }
-      return;
-    }
+    };
 
-    // Improve loading check
-    if (status.isPlaying) {
-      setIsLoading(false);
-    } else {
-      setIsLoading(status.isBuffering);
-    }
+    const s1 = playerA.addListener('statusChange', (e) => activeVideo === 'A' && handleStatus(e.status, e.error));
+    const s2 = playerB.addListener('statusChange', (e) => activeVideo === 'B' && handleStatus(e.status, e.error));
+    
+    const p1 = playerA.addListener('playingChange', (e) => activeVideo === 'A' && setIsPlaying(e.isPlaying));
+    const p2 = playerB.addListener('playingChange', (e) => activeVideo === 'B' && setIsPlaying(e.isPlaying));
 
-    setIsPlaying(status.isPlaying);
-    setCurrentTime(status.positionMillis / 1000);
-    setDuration(status.durationMillis ? status.durationMillis / 1000 : 0);
-    setPlayableDuration(status.playableDurationMillis ? status.playableDurationMillis / 1000 : 0);
+    const t1 = playerA.addListener('timeUpdate', (e) => {
+      if (activeVideo === 'A') {
+        setCurrentTime(e.currentTime);
+        setPlayableDuration(e.bufferedPosition);
+      }
+    });
+    const t2 = playerB.addListener('timeUpdate', (e) => {
+      if (activeVideo === 'B') {
+        setCurrentTime(e.currentTime);
+        setPlayableDuration(e.bufferedPosition);
+      }
+    });
 
-    // Check if video ended and has next episode
-    if (status.didJustFinish && episodeInfo?.hasNextEpisode && onNextEpisode) {
-      startNextEpisodeCountdown();
+    const l1 = playerA.addListener('sourceLoad', (e) => activeVideo === 'A' && setDuration(e.duration));
+    const l2 = playerB.addListener('sourceLoad', (e) => activeVideo === 'B' && setDuration(e.duration));
+
+    const f1 = playerA.addListener('playToEnd', () => {
+      if (activeVideo === 'A') {
+        AnalyticsService.logEvent('video_complete', { title, content_id: contentId, media_type: mediaType });
+        if (episodeInfo?.hasNextEpisode && onNextEpisode) startNextEpisodeCountdown();
+      }
+    });
+    const f2 = playerB.addListener('playToEnd', () => {
+      if (activeVideo === 'B') {
+        AnalyticsService.logEvent('video_complete', { title, content_id: contentId, media_type: mediaType });
+        if (episodeInfo?.hasNextEpisode && onNextEpisode) startNextEpisodeCountdown();
+      }
+    });
+
+    return () => {
+      s1.remove(); s2.remove(); p1.remove(); p2.remove();
+      t1.remove(); t2.remove(); l1.remove(); l2.remove();
+      f1.remove(); f2.remove();
+    };
+  }, [playerA, playerB, activeVideo, episodeInfo, onNextEpisode, title, contentId, mediaType]);
+
+  // Handle Autoplay initially
+  useEffect(() => {
+    if (autoPlay && !showPreroll) {
+      activePlayer.play();
     }
-  };
+  }, [autoPlay, showPreroll, activePlayer]);
 
   // Start countdown for next episode auto-play
   const shouldPlayNextRef = useRef(false);
@@ -452,20 +503,17 @@ export default function ShowfimPlayer({
     };
   }, []);
 
-  const togglePlayPause = async () => {
-    if (!activeVideoRef.current) return;
-
-    if (isPlaying) {
-      await activeVideoRef.current.pauseAsync();
+  const togglePlayPause = () => {
+    if (activePlayer.playing) {
+      activePlayer.pause();
     } else {
-      await activeVideoRef.current.playAsync();
+      activePlayer.play();
     }
     resetControlsTimeout();
   };
 
-  const handleSeek = async (seekTime: number) => {
-    if (!activeVideoRef.current) return;
-    await activeVideoRef.current.setPositionAsync(seekTime * 1000);
+  const handleSeek = (seekTime: number) => {
+    activePlayer.currentTime = seekTime;
     setCurrentTime(seekTime);
     resetControlsTimeout();
   };
@@ -508,55 +556,51 @@ export default function ShowfimPlayer({
   };
 
   // Handle background video ready - perform seamless blend-in swap
-  const handleBgVideoReady = async () => {
+  useEffect(() => {
     if (pendingQualityIndex === null) return;
-
-    try {
-      // Get current position from active video
-      let swapPosition = currentTime * 1000;
-      if (activeVideoRef.current) {
-        const status = await activeVideoRef.current.getStatusAsync();
-        if (status.isLoaded) {
-          swapPosition = status.positionMillis;
+    
+    const handleInactiveReady = async () => {
+      try {
+        setIsSwapping(true);
+        const swapPosition = activePlayer.currentTime;
+        inactivePlayer.currentTime = swapPosition;
+        
+        if (activePlayer.playing) {
+          inactivePlayer.play();
         }
+        
+        // Small buffer to ensure background video is actually playing and decoded
+        await new Promise(resolve => setTimeout(resolve, 500));
+        
+        const newActive = activeVideo === 'A' ? 'B' : 'A';
+        setActiveVideo(newActive);
+        setSelectedQuality(pendingQualityIndex);
+        
+        // Pause the old active player
+        activePlayer.pause(); 
+        
+        setPendingQualityIndex(null);
+        setIsSwapping(false);
+        
+        // Clear the now unused source after a delay
+        setTimeout(() => {
+          if (newActive === 'A') setSourceB(null); else setSourceA(null);
+        }, 1000);
+      } catch (e) {
+        console.error('Error during seamless resolution swap:', e);
+        setPendingQualityIndex(null);
+        setIsSwapping(false);
       }
+    };
 
-      // Sync inactive video to current position and play
-      if (inactiveVideoRef.current) {
-        await inactiveVideoRef.current.setPositionAsync(swapPosition);
-        if (isPlaying) {
-          await inactiveVideoRef.current.playAsync();
-        }
+    const sub = inactivePlayer.addListener('statusChange', (e) => {
+      if (e.status === 'readyToPlay' && pendingQualityIndex !== null) {
+        handleInactiveReady();
       }
+    });
 
-      // Small buffer to ensure background video is actually playing and decoded
-      await new Promise(resolve => setTimeout(resolve, 500));
-
-      // Perform the swap
-      const newActive = activeVideo === 'A' ? 'B' : 'A';
-      setActiveVideo(newActive);
-      setSelectedQuality(pendingQualityIndex);
-
-      // Now playing new video - pause the OLD video (don't stop yet, just pause to be safe)
-      if (activeVideoRef.current) {
-        await activeVideoRef.current.pauseAsync();
-      }
-
-      // Cleanup
-      setPendingQualityIndex(null);
-      setIsSwapping(false);
-
-      // Clear the now unused source after a delay
-      setTimeout(() => {
-        if (newActive === 'A') setSourceB(null); else setSourceA(null);
-      }, 1000);
-
-    } catch (e) {
-      console.error('Error during seamless resolution swap:', e);
-      setPendingQualityIndex(null);
-      setIsSwapping(false);
-    }
-  };
+    return () => sub.remove();
+  }, [inactivePlayer, pendingQualityIndex, activePlayer, activeVideo]);
 
   // Fetch and parse subtitles when selectedSubtitle changes
   useEffect(() => {
@@ -695,43 +739,23 @@ export default function ShowfimPlayer({
       >
         {/* Video A */}
         {sourceA && (
-          <Video
-            ref={videoA}
-            source={{ 
-              uri: sourceA.url,
-              headers: getAzureHeaders()
-            }}
+          <VideoView
+            player={playerA}
             style={[styles.video, activeVideo === 'B' && styles.hiddenVideo]}
-            resizeMode={ResizeMode.CONTAIN}
-            shouldPlay={!showPreroll && autoPlay && activeVideo === 'A'}
-            volume={volume}
-            progressUpdateIntervalMillis={500}
-            onPlaybackStatusUpdate={activeVideo === 'A' ? handlePlaybackStatusUpdate : undefined}
-            onLoad={activeVideo === 'B' ? handleBgVideoReady : undefined}
-            onError={(e) => activeVideo === 'A' && setError(e)}
-            posterSource={poster ? { uri: poster } : undefined}
-            usePoster={!!poster && activeVideo === 'A'}
+            contentFit="contain"
+            nativeControls={false}
+            allowsFullscreen={false}
           />
         )}
 
         {/* Video B */}
         {sourceB && (
-          <Video
-            ref={videoB}
-            source={{ 
-              uri: sourceB.url,
-              headers: getAzureHeaders()
-            }}
+          <VideoView
+            player={playerB}
             style={[styles.video, activeVideo === 'A' && styles.hiddenVideo]}
-            resizeMode={ResizeMode.CONTAIN}
-            shouldPlay={!showPreroll && autoPlay && activeVideo === 'B'}
-            volume={volume}
-            progressUpdateIntervalMillis={500}
-            onPlaybackStatusUpdate={activeVideo === 'B' ? handlePlaybackStatusUpdate : undefined}
-            onLoad={activeVideo === 'A' ? handleBgVideoReady : undefined}
-            onError={(e) => activeVideo === 'B' && setError(e)}
-            posterSource={poster ? { uri: poster } : undefined}
-            usePoster={!!poster && activeVideo === 'B'}
+            contentFit="contain"
+            nativeControls={false}
+            allowsFullscreen={false}
           />
         )}
 

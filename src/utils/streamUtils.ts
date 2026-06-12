@@ -12,12 +12,12 @@ export interface StreamSource {
 }
 
 export interface ExternalStream {
-    name: string;
+    provider: string;
     title: string;
     url: string;
     quality: string;
-    size: string | null;
-    type: string;
+    size?: string;
+    type?: string;
     filename?: string;
 }
 
@@ -31,14 +31,14 @@ export interface Caption {
 }
 
 export interface StreamData {
-    downloads: any[];
+    streams: any[];
     captions: Caption[];
-    externalStreams: ExternalStream[];
+    embeds: ExternalStream[];
     hasResource: boolean;
 }
 
 // Base URL for the new Azure Proxy API
-export const MOVIEBOX_API_BASE = 'https://showfim-api-1.onrender.com';
+export const MOVIEBOX_API_BASE = 'https://showfim-api.onrender.com';
 
 // API Key for Azure Showfim API
 export const SHOWFIM_AZURE_API_KEY = process.env.EXPO_PUBLIC_SHOWFIM_AZURE_API_KEY || '';
@@ -91,7 +91,7 @@ export function getProxiedSubtitleUrl(originalUrl: string): string {
  * Filter out excluded sources like DahmerMovies
  */
 export function filterExternalStreams(streams: ExternalStream[]): ExternalStream[] {
-    return streams.filter(stream => !EXCLUDED_SOURCES.includes(stream.name));
+    return streams.filter(stream => !EXCLUDED_SOURCES.includes(stream.provider));
 }
 
 /**
@@ -99,8 +99,8 @@ export function filterExternalStreams(streams: ExternalStream[]): ExternalStream
  */
 export function prioritizeStreams(streams: ExternalStream[]): ExternalStream[] {
     return [...streams].sort((a, b) => {
-        const aIsPrioritized = PRIORITIZED_SOURCES.includes(a.name);
-        const bIsPrioritized = PRIORITIZED_SOURCES.includes(b.name);
+        const aIsPrioritized = PRIORITIZED_SOURCES.includes(a.provider);
+        const bIsPrioritized = PRIORITIZED_SOURCES.includes(b.provider);
 
         if (aIsPrioritized && !bIsPrioritized) return -1;
         if (!aIsPrioritized && bIsPrioritized) return 1;
@@ -125,12 +125,12 @@ export function deduplicateByQuality(streams: ExternalStream[]): StreamSource[] 
         if (!seenResolutions.has(resolution)) {
             seenResolutions.add(resolution);
             result.push({
-                id: `${stream.name}-${stream.quality}-${result.length}`,
+                id: `${stream.provider}-${stream.quality}-${result.length}`,
                 url: stream.url,
                 quality: stream.quality,
                 resolution,
                 size: stream.size || 'Unknown',
-                name: stream.name,
+                name: stream.provider,
             });
         }
     }
@@ -156,24 +156,24 @@ export function processExternalStreams(streams: ExternalStream[]): StreamSource[
  * Process direct MP4 downloads from the new API
  * Generates properly proxied URLs for streaming and downloading
  */
-export function processDownloads(downloads: any[], title?: string): StreamSource[] {
-    if (!downloads || !Array.isArray(downloads)) return [];
+export function processDownloads(streams: any[], title?: string): StreamSource[] {
+    if (!streams || !Array.isArray(streams)) return [];
 
-    return downloads.map((download, index) => {
+    return streams.map((stream, index) => {
         // Parse quality string (e.g., "1080", "720") to number
-        const resolution = parseInt(download.quality) || 720;
+        const resolution = parseInt(stream.quality) || 720;
 
-        // Generate a filename if title is provided
-        const filename = title ? `${title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_${resolution}p.mp4` : undefined;
+        // Use the API's filename if provided, otherwise generate one
+        const filename = stream.filename || (title ? `${title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_${resolution}p.${stream.type || 'mp4'}` : undefined);
 
         return {
-            id: download.id || `download-${resolution}-${index}`,
-            url: getProxiedStreamUrl(download.url),
-            downloadUrl: getProxiedDownloadUrl(download.url, filename),
-            quality: download.quality + 'p',
+            id: `stream-${stream.provider}-${resolution}-${index}`,
+            url: stream.url,
+            downloadUrl: getProxiedDownloadUrl(stream.url, filename),
+            quality: stream.quality + 'p',
             resolution: resolution,
-            size: download.size || 'Unknown',
-            name: 'Direct MP4'
+            size: stream.size || 'Unknown',
+            name: stream.provider || 'Direct'
         };
     }).sort((a, b) => b.resolution - a.resolution); // Highest quality first
 }

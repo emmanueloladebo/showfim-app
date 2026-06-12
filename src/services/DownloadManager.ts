@@ -1,5 +1,6 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import AnalyticsService from './AnalyticsService';
 import { AppState, AppStateStatus } from 'react-native';
 
 const DOWNLOADS_KEY = 'showfim_downloads_v1';
@@ -197,6 +198,12 @@ class DownloadManager {
         this.notifyListeners();
         this.persist();
 
+        AnalyticsService.logEvent('download_start', {
+            content_id: item.id,
+            title: item.title,
+            media_type: item.type,
+        });
+
         // Start Expo Download
         const resumable = FileSystem.createDownloadResumable(
             item.remoteUrl,
@@ -247,6 +254,11 @@ class DownloadManager {
             const result = await resumable.downloadAsync();
             if (result && result.uri) {
                 this.completeDownload(item.id, result.uri, subtitleResultUri);
+                AnalyticsService.logEvent('download_complete', {
+                    content_id: item.id,
+                    title: item.title,
+                    media_type: item.type,
+                });
             }
         } catch (e) {
             console.error('Download failed:', e);

@@ -27,6 +27,7 @@ import SecurityScreen from './src/screens/SecurityScreen';
 import CustomMovieDetailsScreen from './src/screens/CustomMovieDetailsScreen';
 import SeeAllScreen, { SeeAllSection } from './src/screens/SeeAllScreen';
 import ShowfimPlayer from './src/components/player/ShowfimPlayer';
+import AnalyticsService from './src/services/AnalyticsService';
 import { DownloadItem } from './src/services/DownloadManager';
 import { BottomNavigation } from './src/components/BottomNavigation';
 import { Caption } from './src/utils/streamUtils';
@@ -129,10 +130,47 @@ function MainLayout() {
     };
   }, []);
 
+  // Google Analytics Screen Tracking
+  useEffect(() => {
+    let screenName = 'Unknown';
+    if (!fontsLoaded || isSplashVisible) screenName = 'Splash';
+    else if (!user && showOnboarding) screenName = 'Onboarding';
+    else if (!user && !isGuest && !showOnboarding) screenName = 'Auth';
+    else if (showAuth) screenName = 'Auth';
+    else if (showNotifications) screenName = 'Notifications';
+    else if (seeAllSection) screenName = `SeeAll_${seeAllSection.section}`;
+    else if (showWatchlist) screenName = 'Watchlist';
+    else if (showWatchHistory) screenName = 'WatchHistory';
+    else if (showSettings) screenName = 'Settings';
+    else if (showSecurity) screenName = 'Security';
+    else if (showAccountDetails) screenName = 'AccountDetails';
+    else if (showEarnPoints) screenName = 'EarnPoints';
+    else if (showRedeemPoints) screenName = 'RedeemPoints';
+    else if (showPremium) screenName = 'Premium';
+    else if (showHelpSupport) screenName = 'HelpSupport';
+    else if (showShuffle) screenName = 'Shuffle';
+    else if (selectedMovieId) screenName = 'MovieDetails';
+    else if (selectedTvId) screenName = 'TvDetails';
+    else if (selectedCustomMovieId) screenName = 'CustomMovieDetails';
+    else if (selectedActor) screenName = 'ActorDetails';
+    else if (playingDownload) screenName = 'DownloadPlayer';
+    else screenName = `MainTab_${activeTab}`;
+
+    AnalyticsService.logScreenView(screenName);
+  }, [
+    fontsLoaded, isSplashVisible, user, showOnboarding, isGuest, showAuth,
+    showNotifications, seeAllSection, showWatchlist, showWatchHistory,
+    showSettings, showSecurity, showAccountDetails, showEarnPoints,
+    showRedeemPoints, showPremium, showHelpSupport, showShuffle,
+    selectedMovieId, selectedTvId, selectedCustomMovieId, selectedActor,
+    playingDownload, activeTab
+  ]);
+
   useEffect(() => {
     if (fontsLoaded) {
       const timer = setTimeout(() => {
         setIsSplashVisible(false);
+        AnalyticsService.logEvent('app_open');
         if (!user) {
           setShowOnboarding(true);
         }

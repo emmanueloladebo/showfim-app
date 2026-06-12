@@ -36,24 +36,18 @@ export function useMovieStreams(movieId: string | number): UseMovieStreamsResult
 
             const data = await response.json();
 
-            // Handle nested response structure
-            const downloadData = data.data?.downloadData?.data ||
-                data.downloadData?.data ||
-                data.data ||
-                data;
-
             // Process captions to use proxy URLs
-            const rawCaptions = downloadData.captions || [];
+            const rawCaptions = data.captions || [];
             const proxiedCaptions: Caption[] = rawCaptions.map((cap: any) => ({
                 ...cap,
                 url: cap.url ? getProxiedSubtitleUrl(cap.url) : cap.url
             }));
 
             const parsedStreams: StreamData = {
-                downloads: downloadData.downloads || [],
+                streams: data.streams || [],
                 captions: proxiedCaptions,
-                externalStreams: data.externalStreams || [], // At ROOT level
-                hasResource: downloadData.hasResource ?? true,
+                embeds: data.embeds || [],
+                hasResource: Array.isArray(data.streams) ? data.streams.length > 0 : false,
             };
 
             setStreams(parsedStreams);

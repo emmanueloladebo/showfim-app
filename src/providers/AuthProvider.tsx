@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Session, User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
+import AnalyticsService from '../services/AnalyticsService';
 
 type AuthContextType = {
   session: Session | null;
@@ -31,6 +32,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setSession(session);
       setUser(session?.user ?? null);
       setLoading(false);
+      AnalyticsService.setUserId(session?.user?.id ?? null);
     });
 
     // 2. Auth State Listener
@@ -40,6 +42,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         setSession(session);
         setUser(session?.user ?? null);
         setLoading(false);
+        AnalyticsService.setUserId(session?.user?.id ?? null);
       }
     );
 

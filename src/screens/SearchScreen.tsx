@@ -8,6 +8,7 @@ import { searchMulti, getTrendingMovies, getTrendingTV, getPosterUrl, getProfile
 import { TMDBMovie, TMDBTVShow, TMDBPerson } from '../types/tmdb';
 import { useSearchHistory } from '../hooks/useSearchHistory';
 import { getCustomMovies, CustomMovie } from '../services/customMovies';
+import AnalyticsService from '../services/AnalyticsService';
 
 const { width } = Dimensions.get('window');
 
@@ -80,6 +81,7 @@ export default function SearchScreen({ onMoviePress, onTvPress, onActorPress, on
         );
 
         setResults([...customResults, ...response.results]);
+        AnalyticsService.logEvent('search', { search_term: searchQuery });
       } catch (error) {
         console.error('Search error:', error);
       } finally {
